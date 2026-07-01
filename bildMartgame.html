@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f172a">
+<title>BuildMart Stack</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none}
+body{font-family:'Inter',sans-serif;background:#0f172a;overflow:hidden;position:fixed;width:100%;height:100%;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+
+/* UI Overlay */
+.ui{position:fixed;inset:0;pointer-events:none;z-index:10}
+.ui>*{pointer-events:auto}
+.hud{position:absolute;top:env(safe-area-inset-top,12px);left:0;right:0;padding:12px 16px;display:flex;justify-content:space-between;align-items:flex-start;opacity:0;transition:opacity .3s}
+.hud.show{opacity:1}
+.hud-item{text-align:center}
+.hud-label{font-size:9px;color:rgba(255,255,255,.5);text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+.hud-val{font-size:20px;color:#fff;font-weight:800;line-height:1.1}
+.hud-val.combo{color:#fbbf24;text-shadow:0 0 10px rgba(251,191,36,.5)}
+.hud-val.coins{color:#fbbf24}
+
+/* Screens */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:20;transition:opacity .4s,transform .4s}
+.screen.hidden{opacity:0;pointer-events:none;transform:scale(.95)}
+.screen-bg{position:absolute;inset:0;background:rgba(2,6,23,.92);backdrop-filter:blur(20px)}
+.screen-content{position:relative;z-index:1;text-align:center;padding:24px;max-width:320px;width:100%}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:14px 32px;border:none;border-radius:14px;font-family:'Inter',sans-serif;font-size:15px;font-weight:700;cursor:pointer;transition:all .15s;outline:none}
+.btn:active{transform:scale(.95)}
+.btn-primary{background:linear-gradient(135deg,#dc2626,#b91c1c);color:#fff;box-shadow:0 4px 20px rgba(220,38,38,.4)}
+.btn-secondary{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.15)}
+.btn-gold{background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;box-shadow:0 4px 20px rgba(245,158,11,.3)}
+.btn-small{padding:10px 20px;font-size:13px;border-radius:10px}
+
+/* Title */
+.game-title{font-family:'Playfair Display',serif;font-size:36px;font-weight:700;color:#fff;line-height:1}
+.game-title span{color:#ef4444}
+.game-sub{font-size:12px;color:rgba(255,255,255,.4);margin-top:4px;letter-spacing:.15em;text-transform:uppercase}
+
+/* Stats row */
+.stats{display:flex;gap:16px;justify-content:center;margin:20px 0}
+.stat-box{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 18px;min-width:80px}
+.stat-val{font-size:22px;font-weight:800;color:#fff}
+.stat-label{font-size:9px;color:rgba(255,255,255,.4);text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
+
+/* Combo popup */
+.combo-popup{position:fixed;left:50%;transform:translateX(-50%) scale(0);z-index:30;font-size:28px;font-weight:900;color:#fbbf24;text-shadow:0 0 20px rgba(251,191,36,.6);transition:transform .2s cubic-bezier(.68,-.55,.265,1.55),opacity .3s;opacity:0;pointer-events:none}
+.combo-popup.show{transform:translateX(-50%) scale(1);opacity:1}
+
+/* City unlock */
+.city-popup{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:40;background:rgba(0,0,0,.7);opacity:0;pointer-events:none;transition:opacity .4s}
+.city-popup.show{opacity:1;pointer-events:auto}
+.city-card{background:linear-gradient(135deg,#1e293b,#0f172a);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:32px;text-align:center;transform:scale(.9);transition:transform .4s cubic-bezier(.16,1,.3,1)}
+.city-popup.show .city-card{transform:scale(1)}
+
+/* Toast */
+.toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%) translateY(20px);background:#1e293b;border:1px solid #334155;color:#fff;padding:10px 20px;border-radius:10px;font-size:12px;font-weight:600;z-index:50;opacity:0;transition:all .3s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Nav buttons */
+.nav-row{display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+
+/* Material colors */
+.mat-red{background:linear-gradient(180deg,#c0392b,#962d22)}
+.mat-concrete{background:linear-gradient(180deg,#95a5a6,#7f8c8d)}
+.mat-marble{background:linear-gradient(180deg,#ecf0f1,#bdc3c7)}
+.mat-steel{background:linear-gradient(180deg,#5d6d7e,#2c3e50)}
+.mat-wood{background:linear-gradient(180deg,#a0522d,#8b4513)}
+.mat-gold{background:linear-gradient(180deg,#f1c40f,#d4ac0d)}
+.mat-glass{background:linear-gradient(180deg,rgba(174,214,241,.8),rgba(52,152,219,.6))}
+.mat-eco{background:linear-gradient(180deg,#27ae60,#1e8449)}
+
+/* Building label */
+.building-label{position:absolute;left:50%;transform:translateX(-50%);font-size:10px;color:rgba(255,255,255,.3);font-weight:600;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;pointer-events:none;z-index:5}
+
+/* Shop grid */
+.shop-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0;max-height:50vh;overflow-y:auto}
+.shop-item{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px 6px;text-align:center;cursor:pointer;transition:all .15s}
+.shop-item:active{transform:scale(.95)}
+.shop-item.selected{border-color:#dc2626;background:rgba(220,38,38,.1)}
+.shop-item.locked{opacity:.4}
+.shop-swatch{width:36px;height:24px;border-radius:6px;margin:0 auto 6px}
+.shop-name{font-size:9px;color:#fff;font-weight:600}
+.shop-cost{font-size:10px;color:#fbbf24;font-weight:700;margin-top:2px}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<!-- HUD -->
+<div class="ui">
+  <div class="hud" id="hud">
+    <div class="hud-item"><div class="hud-label">Score</div><div class="hud-val" id="hudScore">0</div></div>
+    <div class="hud-item"><div class="hud-label">Combo</div><div class="hud-val combo" id="hudCombo"></div></div>
+    <div class="hud-item"><div class="hud-label">Coins</div><div class="hud-val coins" id="hudCoins">0</div></div>
+  </div>
+  <div class="building-label" id="buildingLabel" style="bottom:40px"></div>
+</div>
+
+<!-- Combo Popup -->
+<div class="combo-popup" id="comboPopup"></div>
+
+<!-- City Unlock Popup -->
+<div class="city-popup" id="cityPopup">
+  <div class="city-card">
+    <div style="font-size:40px;margin-bottom:8px">🏙️</div>
+    <div style="font-size:10px;color:#fbbf24;font-weight:700;letter-spacing:.15em;text-transform:uppercase">City Unlocked!</div>
+    <div id="cityName" style="font-family:'Playfair Display',serif;font-size:28px;font-weight:700;color:#fff;margin-top:4px"></div>
+    <div id="cityDesc" style="font-size:12px;color:rgba(255,255,255,.5);margin-top:6px"></div>
+    <button class="btn btn-primary btn-small" style="margin-top:20px" onclick="closeCityPopup()">Awesome!</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Home Screen -->
+<div class="screen" id="homeScreen">
+  <div class="screen-bg"></div>
+  <div class="screen-content">
+    <div style="font-size:48px;margin-bottom:8px">🏗️</div>
+    <div class="game-title">Build<span>Mart</span></div>
+    <div class="game-sub">Stack</div>
+    <div class="stats">
+      <div class="stat-box"><div class="stat-val" id="homeHigh">0</div><div class="stat-label">Best</div></div>
+      <div class="stat-box"><div class="stat-val" id="homeCoins">0</div><div class="stat-label">Coins</div></div>
+      <div class="stat-box"><div class="stat-val" id="homeBricks">0</div><div class="stat-label">Bricks</div></div>
+    </div>
+    <button class="btn btn-primary" style="width:100%;padding:16px;font-size:17px" onclick="startGame()">▶ PLAY</button>
+    <div class="nav-row">
+      <button class="btn btn-secondary btn-small" onclick="showShop()">🛒 Shop</button>
+      <button class="btn btn-secondary btn-small" onclick="showSettings()">⚙️ Settings</button>
+    </div>
+  </div>
+</div>
+
+<!-- Game Over Screen -->
+<div class="screen hidden" id="gameOverScreen">
+  <div class="screen-bg"></div>
+  <div class="screen-content">
+    <div style="font-size:40px;margin-bottom:4px">💥</div>
+    <div style="font-size:10px;color:#ef4444;font-weight:700;letter-spacing:.15em;text-transform:uppercase">Game Over</div>
+    <div id="newHighBadge" style="display:none;margin-top:8px;padding:4px 12px;background:linear-gradient(135deg,#f59e0b,#d97706);border-radius:20px;font-size:11px;font-weight:700;color:#fff">🎉 NEW HIGH SCORE!</div>
+    <div class="stats" style="margin:16px 0">
+      <div class="stat-box"><div class="stat-val" id="goScore">0</div><div class="stat-label">Score</div></div>
+      <div class="stat-box"><div class="stat-val" id="goBricks">0</div><div class="stat-label">Bricks</div></div>
+      <div class="stat-box"><div class="stat-val" id="goCombo">0</div><div class="stat-label">Best Combo</div></div>
+    </div>
+    <button class="btn btn-gold btn-small" style="width:100%;margin-bottom:8px" onclick="continueGame()">📺 Watch Ad to Continue</button>
+    <button class="btn btn-primary" style="width:100%" onclick="startGame()">🔄 Retry</button>
+    <button class="btn btn-secondary btn-small" style="width:100%;margin-top:8px" onclick="goHome()">🏠 Home</button>
+  </div>
+</div>
+
+<!-- Shop Screen -->
+<div class="screen hidden" id="shopScreen">
+  <div class="screen-bg"></div>
+  <div class="screen-content">
+    <div style="font-size:10px;color:#fbbf24;font-weight:700;letter-spacing:.15em;text-transform:uppercase;margin-bottom:4px">🛒 Material Shop</div>
+    <div style="font-size:14px;color:rgba(255,255,255,.4);margin-bottom:8px">Coins: <span id="shopCoins" style="color:#fbbf24;font-weight:700">0</span></div>
+    <div class="shop-grid" id="shopGrid"></div>
+    <button class="btn btn-secondary btn-small" style="width:100%;margin-top:8px" onclick="closeShop()">← Back</button>
+  </div>
+</div>
+
+<!-- Settings Screen -->
+<div class="screen hidden" id="settingsScreen">
+  <div class="screen-bg"></div>
+  <div class="screen-content">
+    <div style="font-size:10px;color:#fbbf24;font-weight:700;letter-spacing:.15em;text-transform:uppercase;margin-bottom:16px">⚙️ Settings</div>
+    <div style="text-align:left;max-width:260px;margin:0 auto">
+      <label style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)">
+        <span style="color:#fff;font-size:14px">🔊 Sound</span>
+        <input type="checkbox" id="sndToggle" checked onchange="save.settings.sound=this.checked" style="width:20px;height:20px;accent-color:#dc2626">
+      </label>
+      <label style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)">
+        <span style="color:#fff;font-size:14px">🎵 Music</span>
+        <input type="checkbox" id="musToggle" checked onchange="save.settings.music=this.checked;toggleMusic()" style="width:20px;height:20px;accent-color:#dc2626">
+      </label>
+      <label style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)">
+        <span style="color:#fff;font-size:14px">📳 Vibration</span>
+        <input type="checkbox" id="vibToggle" checked onchange="save.settings.vibration=this.checked" style="width:20px;height:20px;accent-color:#dc2626">
+      </label>
+    </div>
+    <button class="btn btn-secondary btn-small" style="width:100%;margin-top:20px" onclick="closeSettings()">← Back</button>
+  </div>
+</div>
+
+<!-- Splash -->
+<div id="splash" style="position:fixed;inset:0;z-index:100;background:linear-gradient(135deg,#dc2626,#7f1d1d);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .5s">
+  <div style="font-size:56px;margin-bottom:8px">🏗️</div>
+  <div style="font-family:'Playfair Display',serif;font-size:32px;font-weight:700;color:#fff">Build<span style="color:#fca5a5">Mart</span> Stack</div>
+  <div style="color:rgba(255,255,255,.5);font-size:11px;letter-spacing:.2em;text-transform:uppercase;margin-top:4px">Loading...</div>
+</div>
+
+<script>
+// ============ CONFIG ============
+const CFG = {
+  baseWidth: 200, brickH: 30, dropSpeed: 600, moveBase: 2.5,
+  speedInc: 0.04, maxSpeed: 9, perfectThresh: 6,
+  perfectPts: 100, partialPts: 30, comboBonus: 20,
+  perfectCoins: 10, partialCoins: 3, comboCoinBonus: 2,
+  gravity: 1200, cutFallSpeed: 400, gameOverDelay: 1200,
+  craneOffset: 70, colors: {
+    sky: ['#0f172a','#1a1a2e','#16213e','#0a1628','#1b1b2f','#2d1b69','#1a3c40','#87ceeb','#e8d5b7','#1e3a5f'],
+    ground: ['#2d1f0e','#2d1f0e','#2d1f0e','#2d1f0e','#2d1f0e','#3d2b1f','#2d1f0e','#4a6741','#8b7355','#3d3d3d']
+  }
+};
+
+// ============ CITIES ============
+const CITIES = [
+  {id:'mumbai',name:'Mumbai',icon:'🏙️',desc:'City of Dreams',at:0},
+  {id:'delhi',name:'Delhi',icon:'🕌',desc:'Capital City',at:50},
+  {id:'bengaluru',name:'Bengaluru',icon:'💻',desc:'Silicon Valley of India',at:100},
+  {id:'hyderabad',name:'Hyderabad',icon:'🏰',desc:'City of Pearls',at:150},
+  {id:'chennai',name:'Chennai',icon:'🛕',desc:'Gateway to South',at:200},
+  {id:'kolkata',name:'Kolkata',icon:'🌉',desc:'City of Joy',at:250},
+  {id:'jaipur',name:'Jaipur',icon:'🏯',desc:'Pink City',at:300},
+  {id:'dubai',name:'Dubai',icon:'🏗️',desc:'City of Gold',at:400},
+  {id:'singapore',name:'Singapore',icon:'🌆',desc:'Lion City',at:500},
+  {id:'newyork',name:'New York',icon:'🗽',desc:'The Big Apple',at:600}
+];
+
+// ============ MATERIALS ============
+const MATERIALS = [
+  {id:'red_brick',name:'Red Brick',css:'mat-red',cost:0},
+  {id:'concrete',name:'Concrete',css:'mat-concrete',cost:500},
+  {id:'marble',name:'Marble',css:'mat-marble',cost:1500},
+  {id:'steel',name:'Steel',css:'mat-steel',cost:3000},
+  {id:'wood',name:'Wood',css:'mat-wood',cost:2000},
+  {id:'gold',name:'Golden',css:'mat-gold',cost:8000},
+  {id:'glass',name:'Glass',css:'mat-glass',cost:5000},
+  {id:'eco',name:'Eco Brick',css:'mat-eco',cost:4000}
+];
+
+// ============ BUILDINGS ============
+function getBuildingName(b){
+  if(b<50)return'🏠 House';if(b<100)return'🏢 Apartment';if(b<200)return'🏬 Mall';
+  if(b<300)return'🏥 Hospital';if(b<400)return'🏫 School';if(b<500)return'🌉 Bridge';
+  if(b<700)return'🏗️ Office';if(b<1000)return'🌆 Skyscraper';return'✨ Smart City Tower';
+}
+
+// ============ SAVE SYSTEM ============
+let save = {
+  highScore:0, totalBricks:0, maxCombo:0, coins:500,
+  material:'red_brick', unlocked:['red_brick'], unlockedCities:['mumbai'],
+  settings:{sound:true,music:true,vibration:true}, gamesPlayed:0
+};
+function loadSave(){
+  try{const d=localStorage.getItem('bms_save');if(d)save={...save,...JSON.parse(d)};}catch(e){}
+}
+function writeSave(){try{localStorage.setItem('bms_save',JSON.stringify(save));}catch(e){}}
+
+// ============ AUDIO ============
+let audioCtx;
+function initAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)()}
+function playTone(freq,dur,type='square',vol=0.15){
+  if(!save.settings.sound)return;
+  try{initAudio();const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type=type;o.frequency.value=freq;g.gain.value=vol;
+  g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
+  o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+dur);}catch(e){}
+}
+function sfxHit(){playTone(200,.1,'square',.12);playTone(150,.15,'sine',.08)}
+function sfxPerfect(){playTone(523,.08,'sine',.15);setTimeout(()=>playTone(659,.08,'sine',.15),60);setTimeout(()=>playTone(784,.12,'sine',.15),120)}
+function sfxCoin(){playTone(1200,.06,'sine',.1);setTimeout(()=>playTone(1500,.06,'sine',.1),50)}
+function sfxGameOver(){playTone(300,.2,'sawtooth',.12);setTimeout(()=>playTone(200,.3,'sawtooth',.1),150)}
+function sfxCityUnlock(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>playTone(f,.15,'sine',.15),i*100))}
+function vibrate(ms){if(save.settings.vibration&&navigator.vibrate)navigator.vibrate(ms)}
+
+// ============ CANVAS SETUP ============
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+let W,H,dpr;
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  W=window.innerWidth;H=window.innerHeight;
+  canvas.width=W*dpr;canvas.height=H*dpr;
+  canvas.style.width=W+'px';canvas.style.height=H+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize',resize);resize();
+
+// ============ GAME STATE ============
+let state='home'; // home, playing, gameover
+let bricks=[], fallingPieces=[], particles=[], coinPopups=[];
+let movingBrick=null, cameraY=0, targetCameraY=0, combo=0, score=0, brickCount=0;
+let shakeX=0,shakeY=0,shakeTime=0;
+let currentCityIdx=0;
+let lastTime=0;
+
+// ============ BRICK HELPERS ============
+function getMaterialCSS(){const m=MATERIALS.find(m=>m.id===save.material);return m?m.css:'mat-red'}
+
+function makeBrick(x,y,w,h,isBase=false){
+  return{x,y,w:w,h:h||CFG.brickH,css:getMaterialCSS(),isBase,falling:false,fallVel:0,rotVel:0,rot:0,alpha:1};
+}
+
+function drawBrick(b){
+  ctx.save();
+  if(b.alpha<1)ctx.globalAlpha=b.alpha;
+  const sx=b.x-b.w/2+shakeX, sy=b.y-cameraY+shakeY;
+  // Main body
+  ctx.fillStyle=b.css;
+  const r=3;
+  ctx.beginPath();
+  ctx.roundRect(sx,sy,b.w,b.h,r);
+  ctx.fill();
+  // Top highlight
+  ctx.fillStyle='rgba(255,255,255,0.15)';
+  ctx.beginPath();
+  ctx.roundRect(sx,sy,b.w,b.h*0.35,[r,r,0,0]);
+  ctx.fill();
+  // Bottom shadow
+  ctx.fillStyle='rgba(0,0,0,0.15)';
+  ctx.beginPath();
+  ctx.roundRect(sx,sy+b.h*0.7,b.w,b.h*0.3,[0,0,r,r]);
+  ctx.fill();
+  // Lines
+  ctx.strokeStyle='rgba(0,0,0,0.08)';ctx.lineWidth=0.5;
+  if(b.w>30){ctx.beginPath();ctx.moveTo(sx+b.w/2,sy);ctx.lineTo(sx+b.w/2,sy+b.h);ctx.stroke();}
+  ctx.restore();
+}
+
+// ============ PARTICLES ============
+function spawnParticles(x,y,color,count=8){
+  for(let i=0;i<count;i++){
+    particles.push({x,y,vx:(Math.random()-.5)*200,vy:-Math.random()*250-50,
+      life:1,decay:0.02+Math.random()*0.02,size:2+Math.random()*3,color});
+  }
+}
+function spawnConfetti(x,y){
+  const colors=['#ef4444','#f59e0b','#3b82f6','#10b981','#8b5cf6','#ec4899'];
+  for(let i=0;i<20;i++){
+    particles.push({x,y,vx:(Math.random()-.5)*300,vy:-Math.random()*350-100,
+      life:1,decay:0.015+Math.random()*0.01,size:3+Math.random()*3,color:colors[i%colors.length]});
+  }
+}
+function updateParticles(dt){
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=500*dt;p.life-=p.decay;
+    if(p.life<=0)particles.splice(i,1);
+  }
+}
+function drawParticles(){
+  particles.forEach(p=>{
+    ctx.globalAlpha=p.life;ctx.fillStyle=p.color;
+    ctx.fillRect(p.x-p.size/2+shakeX,p.y-cameraY+shakeY,p.size,p.size);
+  });
+  ctx.globalAlpha=1;
+}
+
+// ============ COIN POPUPS ============
+function spawnCoinPopup(x,y,amount){
+  coinPopups.push({x,y,text:'+'+amount,life:1.2});
+}
+function updateCoinPopups(dt){
+  for(let i=coinPopups.length-1;i>=0;i--){
+    coinPopups[i].y-=60*dt;coinPopups[i].life-=dt;
+    if(coinPopups[i].life<=0)coinPopups.splice(i,1);
+  }
+}
+function drawCoinPopups(){
+  coinPopups.forEach(p=>{
+    ctx.globalAlpha=Math.min(1,p.life*2);ctx.fillStyle='#fbbf24';
+    ctx.font='bold 14px Inter';ctx.textAlign='center';
+    ctx.fillText(p.text,p.x+shakeX,p.y-cameraY+shakeY);
+  });
+  ctx.globalAlpha=1;
+}
+
+// ============ FALLING PIECES ============
+function spawnFallingPiece(x,y,w,h){
+  fallingPieces.push({x,y,w,h,css:getMaterialCSS(),vx:(Math.random()-.5)*3,vy:0,rot:0,
+    rotVel:(Math.random()-.5)*5,alpha:0.8});
+}
+function updateFallingPieces(dt){
+  for(let i=fallingPieces.length-1;i>=0;i--){
+    const f=fallingPieces[i];
+    f.vy+=CFG.cutFallSpeed*dt;f.y+=f.vy*dt;f.x+=f.vx*dt;f.rot+=f.rotVel*dt;
+    f.alpha-=0.3*dt;
+    if(f.alpha<=0||f.y-cameraY>H+100)fallingPieces.splice(i,1);
+  }
+}
+function drawFallingPieces(){
+  fallingPieces.forEach(f=>{
+    ctx.save();ctx.globalAlpha=Math.max(0,f.alpha);
+    ctx.translate(f.x+shakeX,f.y-cameraY+shakeY);ctx.rotate(f.rot*Math.PI/180);
+    ctx.fillStyle=f.css;ctx.fillRect(-f.w/2,-f.h/2,f.w,f.h);
+    ctx.restore();
+  });
+  ctx.globalAlpha=1;
+}
+
+// ============ CAMERA ============
+function updateCamera(dt){
+  cameraY+=(targetCameraY-cameraY)*5*dt;
+}
+function triggerShake(){shakeTime=0.3}
+function updateShake(dt){
+  if(shakeTime>0){shakeTime-=dt;const i=shakeTime*15;shakeX=(Math.random()-.5)*i;shakeY=(Math.random()-.5)*i;}
+  else{shakeX=0;shakeY=0;}
+}
+
+// ============ SKY & GROUND ============
+function drawBackground(){
+  const city=CITIES[currentCityIdx]||CITIES[0];
+  // Sky gradient
+  const skyIdx=Math.min(currentCityIdx,CFG.colors.sky.length-1);
+  const grd=ctx.createLinearGradient(0,0,0,H);
+  grd.addColorStop(0,CFG.colors.sky[skyIdx]);
+  grd.addColorStop(1,'#1a1a2e');
+  ctx.fillStyle=grd;ctx.fillRect(0,0,W,H);
+  // Stars
+  ctx.fillStyle='rgba(255,255,255,0.3)';
+  for(let i=0;i<30;i++){
+    const sx=(i*137.5+50)%W, sy=(i*97.3+20)%(H*0.4);
+    ctx.fillRect(sx,sy,1.5,1.5);
+  }
+  // City silhouette
+  drawCitySilhouette();
+}
+
+function drawCitySilhouette(){
+  const gndY=H*0.85-cameraY+shakeY;
+  ctx.fillStyle='rgba(0,0,0,0.3)';
+  const buildings=[.1,.15,.08,.2,.12,.18,.09,.22,.14,.1,.16,.08,.2,.13,.11,.17,.09,.15,.12];
+  const bw=W/buildings.length;
+  buildings.forEach((h,i)=>{
+    const bh=H*h*0.3;
+    ctx.fillRect(i*bw,gndY-bh,bw-2,bh);
+  });
+}
+
+function drawGround(){
+  const gndY=getBaseY()+getBaseBrick().h/2-cameraY+shakeY;
+  const gndIdx=Math.min(currentCityIdx,CFG.colors.ground.length-1);
+  ctx.fillStyle=CFG.colors.ground[gndIdx];
+  ctx.fillRect(0,gndY,W,H-gndY+100);
+}
+
+function getBaseY(){return H*0.7}
+function getBaseBrick(){return bricks[0]||makeBrick(W/2,getBaseY(),CFG.baseWidth)}
+
+// ============ MOVING BRICK ============
+function spawnMovingBrick(){
+  const last=bricks[bricks.length-1]||getBaseBrick();
+  const w=last.w;
+  const speed=Math.min(CFG.moveBase+brickCount*CFG.speedInc,CFG.maxSpeed);
+  movingBrick={x:0,y:last.y+CFG.brickH+CFG.craneOffset,w,h:CFG.brickH,
+    speed,dir:1,dropping:false,dropVel:0};
+}
+
+function updateMovingBrick(dt){
+  if(!movingBrick)return;
+  if(movingBrick.dropping){
+    movingBrick.dropVel+=CFG.gravity*dt;
+    movingBrick.y+=movingBrick.dropVel*dt;
+    // Check landing
+    const last=bricks[bricks.length-1];
+    if(last&&movingBrick.y>=last.y+last.h/2){
+      movingBrick.y=last.y+last.h/2;
+      landBrick();
+    }
+    // Miss check
+    if(movingBrick.y-cameraY>H+100)gameOver();
+    return;
+  }
+  movingBrick.x+=movingBrick.dir*movingBrick.speed*60*dt;
+  const half=movingBrick.w/2;
+  if(movingBrick.x>=W/2-half-10){movingBrick.x=W/2-half-10;movingBrick.dir=-1;}
+  if(movingBrick.x<=-W/2+half+10){movingBrick.x=-W/2+half+10;movingBrick.dir=1;}
+}
+
+function drawMovingBrick(){
+  if(!movingBrick)return;
+  drawBrick(movingBrick);
+  // Draw crane wire
+  const bx=movingBrick.x+shakeX, by=movingBrick.y-cameraY-CFG.brickH/2-10+shakeY;
+  ctx.strokeStyle='rgba(255,255,255,0.15)';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(bx,0);ctx.lineTo(bx,by);ctx.stroke();
+  ctx.setLineDash([]);
+  // Crane hook
+  ctx.fillStyle='rgba(255,255,255,0.3)';
+  ctx.fillRect(bx-8,by-2,16,4);
+}
+
+// ============ LANDING LOGIC ============
+function landBrick(){
+  const last=bricks[bricks.length-1];
+  if(!last){gameOver();return;}
+  const mb=movingBrick;
+  const overlapL=Math.max(mb.x-mb.w/2,last.x-last.w/2);
+  const overlapR=Math.min(mb.x+mb.w/2,last.x+last.w/2);
+  const overlap=overlapR-overlapL;
+
+  if(overlap<=0){gameOver();return;}
+
+  const isPerfect=overlap>=last.w-CFG.perfectThresh;
+
+  if(isPerfect){
+    // Perfect!
+    mb.x=last.x;mb.w=last.w;
+    combo++;
+    const pts=CFG.perfectPts+combo*CFG.comboBonus;
+    score+=pts;
+    const coins=CFG.perfectCoins+combo*CFG.comboCoinBonus;
+    save.coins+=coins;
+    sfxPerfect();vibrate(30);
+    spawnParticles(mb.x,mb.y,'rgba(255,255,255,0.8)',6);
+    if(combo>=3)spawnConfetti(mb.x,mb.y);
+    spawnCoinPopup(mb.x,mb.y-20,coins);
+    showComboPopup(combo);
+    sfxCoin();
+  } else {
+    // Partial
+    combo=0;
+    const cutW=mb.w-overlap;
+    if(mb.x<last.x){
+      // Cut left
+      spawnFallingPiece(mb.x-mb.w/2,mb.y,cutW,mb.h);
+      mb.x=last.x-last.w/2+overlap/2;mb.w=overlap;
+    } else {
+      // Cut right
+      spawnFallingPiece(mb.x+mb.w/2-cutW/2,mb.y,cutW,mb.h);
+      mb.x=last.x+last.w/2-overlap/2;mb.w=overlap;
+    }
+    score+=Math.round(overlap*CFG.partialPts);
+    save.coins+=CFG.partialCoins;
+    sfxHit();vibrate(50);
+    spawnParticles(mb.x,mb.y,'rgba(150,150,150,0.5)',4);
+  }
+
+  bricks.push(mb);
+  brickCount++;
+  movingBrick=null;
+
+  // Camera
+  targetCameraY=mb.y-H*0.5+50;
+
+  // Update UI
+  updateHUD();
+  updateBuildingLabel();
+
+  // City check
+  checkCityUnlock();
+
+  // Spawn next
+  if(mb.w<5){gameOver();return;} // Too small
+  spawnMovingBrick();
+}
+
+// ============ GAME FLOW ============
+function startGame(){
+  loadSave();bricks=[];fallingPieces=[];particles=[];coinPopups=[];
+  score=0;combo=0;brickCount=0;cameraY=0;targetCameraY=0;
+  shakeTime=0;shakeX=0;shakeY=0;currentCityIdx=0;
+  state='playing';
+  document.getElementById('homeScreen').classList.add('hidden');
+  document.getElementById('gameOverScreen').classList.add('hidden');
+  document.getElementById('shopScreen').classList.add('hidden');
+  document.getElementById('settingsScreen').classList.add('hidden');
+  document.getElementById('hud').classList.add('show');
+  // Base brick
+  const base=makeBrick(W/2,getBaseY(),CFG.baseWidth,CFG.brickH,true);
+  bricks.push(base);
+  updateHUD();updateBuildingLabel();
+  spawnMovingBrick();
+}
+
+function gameOver(){
+  if(state!=='playing')return;
+  state='gameover';combo=0;
+  sfxGameOver();vibrate(150);triggerShake();
+  if(movingBrick){movingBrick.dropping=true;movingBrick.dropVel=0;}
+  save.gamesPlayed++;
+  let isNew=false;
+  if(score>save.highScore){save.highScore=score;isNew=true;}
+  if(brickCount>save.totalBricks)save.totalBricks=brickCount;
+  writeSave();
+  setTimeout(()=>{
+    document.getElementById('hud').classList.remove('show');
+    document.getElementById('goScore').textContent=score.toLocaleString();
+    document.getElementById('goBricks').textContent=brickCount;
+    document.getElementById('goCombo').textContent='x'+save.maxCombo;
+    document.getElementById('newHighBadge').style.display=isNew?'block':'none';
+    document.getElementById('gameOverScreen').classList.remove('hidden');
+  },CFG.gameOverDelay);
+}
+
+function continueGame(){
+  // Simulate ad watch
+  showToast('🎮 Continuing...');
+  setTimeout(()=>{
+    document.getElementById('gameOverScreen').classList.add('hidden');
+    document.getElementById('hud').classList.add('show');
+    state='playing';
+    // Restore last brick width
+    const last=bricks[bricks.length-1];
+    if(last){targetCameraY=last.y-H*0.5+50;}
+    spawnMovingBrick();
+    updateHUD();
+  },500);
+}
+
+function goHome(){
+  state='home';Time.timeScale=1;
+  document.getElementById('gameOverScreen').classList.add('hidden');
+  document.getElementById('hud').classList.remove('show');
+  document.getElementById('homeScreen').classList.remove('hidden');
+  document.getElementById('homeHigh').textContent=(save.highScore||0).toLocaleString();
+  document.getElementById('homeCoins').textContent=(save.coins||0).toLocaleString();
+  document.getElementById('homeBricks').textContent=(save.totalBricks||0).toLocaleString();
+}
+
+// ============ CITY UNLOCK ============
+function checkCityUnlock(){
+  for(let i=CITIES.length-1;i>=0;i--){
+    if(brickCount>=CITIES[i].at&&!save.unlockedCities.includes(CITIES[i].id)){
+      save.unlockedCities.push(CITIES[i].id);writeSave();
+      currentCityIdx=i;
+      showCityUnlockPopup(CITIES[i]);sfxCityUnlock();return;
+    }
+  }
+  // Update current city for background
+  for(let i=CITIES.length-1;i>=0;i--){
+    if(brickCount>=CITIES[i].at){currentCityIdx=i;break;}
+  }
+}
+
+function showCityUnlockPopup(city){
+  document.getElementById('cityName').textContent=city.icon+' '+city.name;
+  document.getElementById('cityDesc').textContent=city.desc;
+  document.getElementById('cityPopup').classList.add('show');
+}
+function closeCityPopup(){document.getElementById('cityPopup').classList.remove('show')}
+
+// ============ UI UPDATES ============
+function updateHUD(){
+  document.getElementById('hudScore').textContent=score.toLocaleString();
+  document.getElementById('hudCombo').textContent=combo>1?'x'+combo:'';
+  document.getElementById('hudCoins').textContent=save.coins.toLocaleString();
+}
+
+function updateBuildingLabel(){
+  document.getElementById('buildingLabel').textContent=getBuildingName(brickCount);
+}
+
+function showComboPopup(c){
+  const el=document.getElementById('comboPopup');
+  el.textContent=c>=20?'🔥 INSANE x'+c+'!':c>=10?'⚡ GREAT x'+c+'!':c>=5?'✨ NICE x'+c+'!':'x'+c;
+  el.style.top='35%';
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t=setTimeout(()=>el.classList.remove('show'),800);
+}
+
+function showToast(msg){
+  const el=document.getElementById('toast');el.textContent=msg;
+  el.classList.add('show');clearTimeout(el._t);
+  el._t=setTimeout(()=>el.classList.remove('show'),2000);
+}
+
+// ============ SHOP ============
+function showShop(){
+  document.getElementById('shopScreen').classList.remove('hidden');
+  document.getElementById('shopCoins').textContent=save.coins.toLocaleString();
+  renderShop();
+}
+function closeShop(){document.getElementById('shopScreen').classList.add('hidden')}
+function renderShop(){
+  const g=document.getElementById('shopGrid');g.innerHTML='';
+  MATERIALS.forEach(m=>{
+    const owned=save.unlocked.includes(m.id);
+    const selected=save.material===m.id;
+    const canBuy=!owned&&save.coins>=m.cost;
+    const div=document.createElement('div');
+    div.className='shop-item'+(selected?' selected':'')+((!owned&&!canBuy)?' locked':'');
+    div.innerHTML=`<div class="shop-swatch ${m.css}"></div><div class="shop-name">${m.name}</div>
+      ${owned?(selected?'<div style="color:#10b981;font-size:9px;font-weight:700">✓ Active</div>':'<div style="color:#10b981;font-size:9px">Owned</div>'):
+      `<div class="shop-cost">${m.cost.toLocaleString()} 🪙</div>`}`;
+    if(!owned&&canBuy)div.onclick=()=>buyMaterial(m);
+    else if(owned)div.onclick=()=>selectMaterial(m);
+    g.appendChild(div);
+  });
+}
+function buyMaterial(m){
+  save.coins-=m.cost;save.unlocked.push(m.id);save.material=m.id;writeSave();
+  document.getElementById('shopCoins').textContent=save.coins.toLocaleString();
+  showToast('🛒 Bought '+m.name+'!');renderShop();
+}
+function selectMaterial(m){
+  save.material=m.id;writeSave();showToast('✅ Selected '+m.name);renderShop();
+}
+
+// ============ SETTINGS ============
+function showSettings(){
+  document.getElementById('settingsScreen').classList.remove('hidden');
+  document.getElementById('sndToggle').checked=save.settings.sound;
+  document.getElementById('musToggle').checked=save.settings.music;
+  document.getElementById('vibToggle').checked=save.settings.vibration;
+}
+function closeSettings(){document.getElementById('settingsScreen').classList.add('hidden');writeSave()}
+function toggleMusic(){}
+
+// ============ INPUT ============
+function handleTap(){
+  if(state!=='playing')return;
+  if(movingBrick&&!movingBrick.dropping){
+    movingBrick.dropping=true;movingBrick.dropVel=0;
+  }
+}
+canvas.addEventListener('pointerdown',e=>{e.preventDefault();handleTap()});
+
+// ============ MAIN LOOP ============
+function gameLoop(ts){
+  const dt=Math.min((ts-lastTime)/1000,0.05);lastTime=ts;
+
+  if(state==='playing'){
+    updateMovingBrick(dt);
+    updateFallingPieces(dt);
+    updateParticles(dt);
+    updateCoinPopups(dt);
+    updateCamera(dt);
+    updateShake(dt);
+  }
+
+  // DRAW
+  ctx.clearRect(0,0,W,H);
+  drawBackground();
+  drawGround();
+
+  // Draw placed bricks
+  bricks.forEach(b=>drawBrick(b));
+
+  drawFallingPieces();
+  drawMovingBrick();
+  drawParticles();
+  drawCoinPopups();
+
+  requestAnimationFrame(gameLoop);
+}
+
+// ============ INIT ============
+loadSave();
+document.getElementById('homeHigh').textContent=(save.highScore||0).toLocaleString();
+document.getElementById('homeCoins').textContent=(save.coins||0).toLocaleString();
+document.getElementById('homeBricks').textContent=(save.totalBricks||0).toLocaleString();
+
+// Splash
+setTimeout(()=>{
+  const splash=document.getElementById('splash');
+  splash.style.opacity='0';
+  setTimeout(()=>splash.remove(),500);
+},1200);
+
+lastTime=performance.now();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
